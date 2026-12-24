@@ -1,0 +1,81 @@
+diff --git a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+index 00ec58c..84efc9c 100644
+--- a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
++++ b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+@@ -33,6 +33,9 @@ mediatek_setup_interfaces()
+ 	acelink,ew-7886cax)
+ 		ucidef_set_interface_lan "eth0" "dhcp"
+ 		;;
++	ruijie,rg-x60-pro*)
++		ucidef_set_interface_lan "lan1 lan2 lan3 lan4 eth1" "dhcp"
++		;;
+ 	acer,predator-w6|\
+ 	acer,predator-w6d)
+ 		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 game" eth1
+@@ -82,7 +85,6 @@ mediatek_setup_interfaces()
+ 	asus,tuf-ax4200|\
+ 	jdcloud,re-cp-03|\
+ 	ruijie,ew-6000gx-pro*|\
+-	ruijie,rg-x60-pro*|\
+ 	mediatek,mt7981-rfb|\
+ 	netcore,n60|\
+ 	netcore,n60-pro|\
+diff --git a/target/linux/mediatek/image/filogic.mk b/target/linux/mediatek/image/filogic.mk
+index 9a9697e..58c2289 100644
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -105,23 +105,48 @@ define Build/cetron-header
+ 	rm $@.tmp
+ endef
+ 
+-define Device/ruijie-rg-x60-pro-stock
++# Pure AP profile for Ruijie RG-X60 Pro: strip WAN/PPP/NAT/firewall/DHCP server
++# and unused LuCI add-ons. Requires CONFIG_TARGET_PER_DEVICE_ROOTFS=y.
++define Device/ruijie-rg-x60-pro-ap-base
+   DEVICE_VENDOR := Ruijie
++  DEVICE_DTS_DIR := ../dts
++  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
++  DEVICE_PACKAGES := \
++    -dnsmasq -dnsmasq-full -firewall -firewall4 -nftables -kmod-nft-offload \
++    -kmod-nft-nat -kmod-nft-nat6 -kmod-nft-tproxy -kmod-nft-socket \
++    -kmod-nft-compat -kmod-nf-nathelper -kmod-nf-nathelper-extra \
++    -kmod-nf-tproxy -kmod-nf-ipvs -kmod-ipt-nat -kmod-ipt-nat6 \
++    -kmod-ipt-fullconenat -kmod-ipt-offload -kmod-ipt-physdev \
++    -kmod-ipt-ipset -kmod-ipt-compat-xtables -iptables-nft -xtables-nft \
++    -iptables-mod-nat-extra -iptables-mod-tproxy -iptables-mod-tee \
++    -ip6tables-nft -ip6tables-extra -kmod-ip6tables -kmod-ip6tables-extra \
++    -kmod-inet-diag -kmod-dummy -kmod-veth -kmod-wireguard \
++    -ppp -ppp-mod-pppoe -ppp-mod-pppol2tp -kmod-ppp -kmod-pppoe \
++    -odhcp6c -odhcpd-ipv6only -kmod-tun -kmod-l2tp -kmod-l2tp-eth \
++    -kmod-fs-btrfs -kmod-fs-autofs4 -kmod-fs-vfat -kmod-nls-cp437 \
++    -kmod-nls-iso8859-1 -kmod-usb2 -kmod-usb3 -kmod-usb-net-rndis \
++    -usbutils -automount -blkid -blockdev -fdisk -blockd -luci-app-ttyd \
++    -luci-app-upnp -miniupnpd-nftables -luci-app-turboacc-mtk \
++    -luci-app-wrtbwmon -wrtbwmon -luci-app-eqos-mtk \
++    -luci-app-design-config -luci-theme-design \
++    -htop -curl -libcurl -tcpdump -libpcap -zram-swap -kmod-zram \
++    -tc-tiny -kmod-sched-core -kmod-tcp-bbr -kmod-hwmon-core \
++    -kmod-ifb -kmod-lib-lzo
++endef
++
++define Device/ruijie-rg-x60-pro-stock
++$(call Device/ruijie-rg-x60-pro-ap-base)
+   DEVICE_MODEL := RG-X60 Pro (Stock)
+   DEVICE_DTS := mt7986a-ruijie-rg-x60-pro-stock
+-  DEVICE_DTS_DIR := ../dts
+   SUPPORTED_DEVICES := ruijie,rg-x60-pro-stock
+-  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+ endef
+ TARGET_DEVICES += ruijie-rg-x60-pro-stock
+ 
+ define Device/ruijie-rg-x60-pro
+-  DEVICE_VENDOR := Ruijie
++$(call Device/ruijie-rg-x60-pro-ap-base)
+   DEVICE_MODEL := RG-X60 Pro (107m)
+   DEVICE_DTS := mt7986a-ruijie-rg-x60-pro
+-  DEVICE_DTS_DIR := ../dts
+   SUPPORTED_DEVICES := ruijie,rg-x60-pro
+-  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+ endef
+ TARGET_DEVICES += ruijie-rg-x60-pro
+ 

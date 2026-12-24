@@ -1,0 +1,55 @@
+#!/bin/sh
+# Ruijie RG-X60 Pro pure AP mode defaults.
+# Applied once on first boot or after flashing a new firmware.
+
+board=$(board_name)
+case "$board" in
+ruijie,rg-x60-pro|ruijie,rg-x60-pro-stock) ;;
+*) exit 0 ;;
+esac
+
+# Rebuild /etc/config/network as a single bridge (all 5 ports), DHCP client,
+# plus a static management alias so the device stays reachable without DHCP.
+for s in $(uci -q show network | cut -d= -f1 | cut -d. -f2 | sort -u); do
+	case "$s" in
+	loopback|globals) continue ;;
+	*) uci -q delete "network.$s" ;;
+	esac
+done
+
+uci -q batch <<'EOF'
+set network.globals=globals
+set network.globals.ula_prefix='auto'
+set network.lan=interface
+set network.lan.device='br-lan'
+set network.lan.proto='dhcp'
+set network.lan.defaultroute='1'
+set network.lan.peerdns='1'
+set network.lan.ipv6='0'
+set network.br_lan=device
+set network.br_lan.name='br-lan'
+set network.br_lan.type='bridge'
+set network.br_lan.ports='lan1 lan2 lan3 lan4 eth1'
+set network.br_lan.vlan_filtering='0'
+set network.lan_mgmt=alias
+set network.lan_mgmt.interface='lan'
+set network.lan_mgmt.proto='static'
+set network.lan_mgmt.ipaddr='192.168.1.2'
+set network.lan_mgmt.netmask='255.255.255.0'
+EOF
+uci -q commit network
+
+# No DHCP server, DNS forwarder, NAT or firewall on a pure AP.
+if [ -x /etc/init.d/dnsmasq ]; then
+	/etc/init.d/dnsmasq disable 2>/dev/null
+fi
+if [ -x /etc/init.d/firewall ]; then
+	/etc/init.d/firewall disable 2>/dev/null
+fi
+if [ -f /etc/config/dhcp ]; then
+	uci -q delete dhcp.lan
+	uci -q delete dhcp.wan
+	uci -q commit dhcp
+fi
+
+exit 0
