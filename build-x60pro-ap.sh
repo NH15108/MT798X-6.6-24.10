@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build pure-AP firmware for Ruijie RG-X60 Pro (stock / 107m partition layouts).
+# Build pure-AP firmware for Ruijie RG-X60 Pro (107m partition layout).
 # Run on Debian/Ubuntu x86_64 as a normal (non-root) user.
 set -e
 
@@ -22,4 +22,4 @@ make -j"$(nproc)"
 
 echo
 echo "=== X60 Pro pure AP sysupgrade images ==="
-ls -lh bin/targets/mediatek/filogic/*ruijie-rg-x60-pro*sysupgrade.bin
+ls -lh bin/targets/mediatek/filogic/*-ruijie-rg-x60-pro-sysupgrade.bin
