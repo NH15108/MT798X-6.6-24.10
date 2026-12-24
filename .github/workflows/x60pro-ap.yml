@@ -1,0 +1,171 @@
+name: X60 Pro Pure AP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "openwrt-24.10-6.6" ]
+    paths:
+      - ".github/workflows/x60pro-ap.yml"
+      - "defconfig/mt7986-x60pro-ap.config"
+      - "ap-core.patch"
+      - "build-x60pro-ap.sh"
+      - "target/linux/mediatek/image/filogic.mk"
+      - "target/linux/mediatek/filogic/base-files/etc/board.d/02_network"
+      - "target/linux/mediatek/filogic/base-files/etc/uci-defaults/99-x60pro-ap-mode"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: x60pro-ap-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  x60pro-ap:
+    name: Build RG-X60 Pro (107m) Pure AP
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+    - name: Initialization Environment
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        sudo apt-get update
+        sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+          bzip2 ccache clang clangd cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
+          g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+          libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5 \
+          libncursesw5-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev \
+          lld lldb llvm lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python2.7 python3 \
+          python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools \
+          subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+        sudo apt-get clean
+        sudo timedatectl set-timezone "$TZ"
+
+    - name: Optimize Disk
+      uses: "hugoalh/disk-space-optimizer-ghaction@v0.8.1"
+      with:
+        operate_sudo: "True"
+        general_include: ".+"
+        general_exclude: |-
+          ^GCC$
+          ^G\+\+$
+          Clang
+          LLVM
+        docker_include: ".+"
+        docker_prune: "True"
+        docker_clean: "True"
+        apt_prune: "True"
+        apt_clean: "True"
+        homebrew_prune: "True"
+        homebrew_clean: "True"
+        npm_prune: "True"
+        npm_clean: "True"
+        os_swap: "True"
+
+    - name: Combine Disks
+      uses: easimon/maximize-build-space@master
+      with:
+        swap-size-mb: 1024
+        temp-reserve-mb: 100
+        root-reserve-mb: 1024
+        remove-dotnet: 'true'
+        remove-android: 'true'
+        remove-haskell: 'true'
+        remove-codeql: 'true'
+        remove-docker-images: 'true'
+
+    - name: Checkout Repository
+      uses: actions/checkout@main
+      with:
+        fetch-depth: 0
+
+    - name: Cache DL
+      uses: actions/cache@v5
+      with:
+        path: dl
+        key: mt798x-dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-${{ hashFiles('.github/workflows/cache-control') }}
+
+    - name: Cache Feeds
+      uses: actions/cache@v5
+      with:
+        path: feeds
+        key: mt798x-feeds-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-${{ hashFiles('.github/workflows/cache-control') }}
+
+    - name: Cache Toolchain
+      uses: RuijieNetworksCommunity/cache-wrt-toolchain@main
+      with:
+        mixkey: ${{ hashFiles('.github/workflows/cache-control') }}
+
+    - name: Apply Pure AP Core Patch
+      run: |
+        if git apply --check ap-core.patch 2>/dev/null; then
+          git apply ap-core.patch
+          echo "ap-core.patch applied"
+        else
+          echo "ap-core.patch already applied"
+        fi
+
+    - name: Update Feeds
+      run: ./scripts/feeds update -a
+
+    - name: Install Feeds
+      run: ./scripts/feeds install -a
+
+    - name: Load AP Configuration
+      run: cp -f defconfig/mt7986-x60pro-ap.config .config
+
+    - name: Make Compile Configuration
+      run: make defconfig
+
+    - name: Download Package
+      run: |
+        make download -j$(nproc)
+        find dl -size -1024c -exec ls -l {} \;
+        find dl -size -1024c -exec rm -f {} \;
+
+    - name: Compile Firmware
+      id: compile
+      run: |
+        echo -e "$(nproc) thread compile"
+        make -j$(($(nproc) * 3 / 2)) || make -j1 || make -j1 V=s
+        ls -lh bin/targets/mediatek/filogic/*-ruijie-rg-x60-pro-sysupgrade.bin
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Check Disk Space
+      if: (!cancelled())
+      run: df -hT
+
+    - name: Upload Firmware Artifact
+      uses: actions/upload-artifact@main
+      if: steps.compile.outputs.status == 'success'
+      with:
+        name: x60pro-pure-ap
+        path: bin/targets/mediatek/filogic/*-ruijie-rg-x60-pro-sysupgrade.bin
+        retention-days: 30
+        if-no-files-found: error
+
+    - name: Generate Release Tag
+      id: tag
+      if: steps.compile.outputs.status == 'success'
+      run: |
+        echo "release_tag=X60Pro-AP-$(date +%Y%m%d-%H%M)-${{ github.run_number }}" >> $GITHUB_OUTPUT
+
+    - name: Publish Release
+      uses: softprops/action-gh-release@master
+      if: steps.tag.outputs.status == 'success'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ steps.tag.outputs.release_tag }}
+        name: RG-X60 Pro Pure AP (107m)
+        body: |
+          Ruijie RG-X60 Pro (107m partition) pure AP firmware.
+          - All 5 ports bridged as br-lan, DHCP client, no WAN/NAT/firewall/DHCP server
+          - Management fallback IP: 192.168.1.2
+          - Only MTK WiFi AP + LuCI management + minimal tools
+        files: bin/targets/mediatek/filogic/*-ruijie-rg-x60-pro-sysupgrade.bin
+        prerelease: true
